@@ -80,3 +80,6 @@ If the player is running, quit it first (⋯ → Quit), or the exe can't be repl
 - `--selftest` checks the API handshake with a fake login; the log should say code 1002.
 - `--preview --snapshot <file.png> [--history] [--login] [--hover]` renders a layout to a PNG with placeholder data
   (used for the pictures above).
+
+## License
+[MIT](LICENSE). Not affiliated with or endorsed by Pandora Media.
