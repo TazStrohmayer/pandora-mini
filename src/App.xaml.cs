@@ -27,8 +27,10 @@ public partial class App : Application
             return;
         }
 
-        // One copy at a time: starting it again just brings the player back.
-        instanceMutex = new Mutex(true, @"Local\PandoraMini.Instance", out var first);
+        // One copy at a time: starting it again just brings the player back. (--preview is a developer aid and skips this.)
+        var first = true;
+        if (System.Array.IndexOf(e.Args, "--preview") < 0)
+            instanceMutex = new Mutex(true, @"Local\PandoraMini.Instance", out first);
         if (!first)
         {
             try { EventWaitHandle.OpenExisting(@"Local\PandoraMini.Show").Set(); } catch { }

@@ -14,7 +14,7 @@ namespace PandoraMini;
 
 public partial class MainWindow : Window
 {
-    const double PlayerHeight = 112, LoginHeight = 242;
+    const double PlayerHeight = 124, LoginHeight = 242;
     static readonly Brush LikedBrush = new SolidColorBrush(Color.FromRgb(0x6C, 0xB4, 0xFF));
 
     readonly PandoraClient client = new();
@@ -166,6 +166,7 @@ public partial class MainWindow : Window
     {
         var t = player.Current;
         TitleText.Text = t?.Title ?? player.Station?.Name ?? "Pandora Mini";
+        StationText.Text = player.Station?.Name ?? "";
         ShowSubtitle();
         LikeButton.Foreground = t?.Liked == true ? LikedBrush : Brushes.White;
         LikeButton.ToolTip = t?.Liked == true ? "You liked this song" : "Thumbs up";
@@ -247,6 +248,7 @@ public partial class MainWindow : Window
     void ShowPreview()
     {
         TitleText.Text = "Left Unknown";
+        StationText.Text = "Electronic for Studying Radio";
         SubtitleText.Text = "Dapa Deep — Left Unknown";
         ElapsedText.Text = "0:27";
         RemainingText.Text = "-3:13";
@@ -314,7 +316,14 @@ public partial class MainWindow : Window
 
     void OpenMenu(bool stationsOnly, UIElement target)
     {
-        var menu = new ContextMenu { PlacementTarget = target, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        // The menu inherits fonts from the button it opens from, which is the icon font, so set a text font.
+        var menu = new ContextMenu
+        {
+            PlacementTarget = target,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            FontFamily = FontFamily,
+            FontSize = 13,
+        };
         ItemsControl stationsParent = stationsOnly ? menu : new MenuItem { Header = "Stations" };
         foreach (var s in player.Stations)
         {

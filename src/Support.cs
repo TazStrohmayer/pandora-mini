@@ -163,9 +163,20 @@ public static class Backdrop
     const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
     const int DWMSBT_TRANSIENTWINDOW = 3; // acrylic
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    static extern IntPtr SetWindowLongPtr(IntPtr hwnd, int index, IntPtr value);
+
+    const int GWL_STYLE = -16;
+    const long WS_SYSMENU = 0x00080000, WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
+
     public static bool Apply(Window window)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
+        // Without these styles DWM doesn't draw its own close button over the glass frame.
+        var style = (long)GetWindowLongPtr(hwnd, GWL_STYLE);
+        SetWindowLongPtr(hwnd, GWL_STYLE, (IntPtr)(style & ~(WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)));
         var dark = 1;
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
         var round = 2;
