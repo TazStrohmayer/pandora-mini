@@ -251,6 +251,7 @@ public partial class MainWindow : Window
     {
         TitleText.Text = "Left Unknown";
         StationText.Text = "Electronic for Studying Radio";
+        SetArt(PreviewArt(7));
         SubtitleText.Text = "Dapa Deep — Left Unknown";
         ElapsedText.Text = "0:27";
         RemainingText.Text = "-3:13";
@@ -259,9 +260,11 @@ public partial class MainWindow : Window
         PlayPauseButton.IsEnabled = NextButton.IsEnabled = LikeButton.IsEnabled = DislikeButton.IsEnabled = ReplayButton.IsEnabled = true;
         if (Environment.GetCommandLineArgs().Contains("--history"))
         {
+            var n = 0;
             Track Fake(string title, string artist, bool liked = false) => new()
             {
                 Title = title, Artist = artist, Album = "", TrackToken = title, StationToken = "",
+                ArtUrl = PreviewArt(n++),
                 Streams = Array.Empty<AudioStream>(), Liked = liked,
             };
             player.SetPreviewHistory(new[]
@@ -285,6 +288,37 @@ public partial class MainWindow : Window
             var path = args[i + 1];
             Dispatcher.InvokeAsync(() => { SaveSnapshot(path); Quit(); }, DispatcherPriority.ApplicationIdle);
         }
+    }
+
+    /// <summary>Developer aid: writes a gradient placeholder cover to %TEMP% and returns its file URI.</summary>
+    static string PreviewArt(int i)
+    {
+        (Color, Color)[] palette =
+        {
+            (Color.FromRgb(0xE0, 0x4E, 0x6A), Color.FromRgb(0x5B, 0x2A, 0x86)),
+            (Color.FromRgb(0xF2, 0xC1, 0x7A), Color.FromRgb(0xB8, 0x6B, 0x4B)),
+            (Color.FromRgb(0x3E, 0xC6, 0xE0), Color.FromRgb(0x2B, 0x3A, 0x9C)),
+            (Color.FromRgb(0x8E, 0xE0, 0x9A), Color.FromRgb(0x1F, 0x7A, 0x6B)),
+            (Color.FromRgb(0x6B, 0x6E, 0x7A), Color.FromRgb(0x1E, 0x1F, 0x26)),
+            (Color.FromRgb(0xC9, 0xB8, 0xF5), Color.FromRgb(0x6A, 0x7F, 0xDB)),
+            (Color.FromRgb(0xFF, 0x9A, 0x5A), Color.FromRgb(0xD6, 0x3B, 0x5C)),
+            (Color.FromRgb(0x5E, 0xE7, 0xDF), Color.FromRgb(0xB4, 0x90, 0xCA)),
+        };
+        var (a, b) = palette[i % palette.Length];
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(a, b, 45), null, new Rect(0, 0, 200, 200));
+            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)), null, new Point(140, 70), 46, 46);
+            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x26, 0x00, 0x00, 0x00)), null, new Point(60, 150), 70, 70);
+        }
+        var rtb = new RenderTargetBitmap(200, 200, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(dv);
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"pandoramini-preview-{i}.png");
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(rtb));
+        using (var fs = System.IO.File.Create(path)) enc.Save(fs);
+        return new Uri(path).AbsoluteUri;
     }
 
     /// <summary>Developer aid: renders the window over a dark backdrop to a PNG (acrylic is not captured).</summary>
