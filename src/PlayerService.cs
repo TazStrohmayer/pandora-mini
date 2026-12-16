@@ -21,6 +21,8 @@ public sealed class PlayerService : IDisposable
     readonly MediaPlayer mp;
     readonly SystemMediaTransportControls smtc;
     readonly Queue<Track> queue = new();
+    readonly List<Track> history = new();
+    Track? replaying;
     DateTime queueFetchedAt;
     int streamIndex, failures;
     bool wantPlay, busy, currentFailed;
@@ -36,6 +38,10 @@ public sealed class PlayerService : IDisposable
     public event Action? TrackChanged;
     public event Action? StateChanged;
     public event Action<string>? Status;
+    public event Action? HistoryChanged;
+
+    /// <summary>Songs played before the current one, newest first.</summary>
+    public IReadOnlyList<Track> History => history;
 
     public PlayerService(PandoraClient client, Dispatcher ui)
     {
@@ -129,12 +135,67 @@ public sealed class PlayerService : IDisposable
         Status?.Invoke("Okay, that song is shelved for a month.");
     }
 
+    /// <summary>Starts the current song over (Pandora's "replay").</summary>
+    public void Restart()
+    {
+        if (Current == null || currentFailed) return;
+        mp.PlaybackSession.Position = TimeSpan.Zero;
+        if (!wantPlay) Play();
+    }
+
+    /// <summary>Plays a song from the history again, using its saved link (Pandora's links expire after a while).</summary>
+    public void PlayAgain(Track track)
+    {
+        if (Station == null) return;
+        var previous = currentFailed ? null : Current;
+        history.Remove(track);
+        Current = track;
+        replaying = track;
+        streamIndex = 0;
+        Load(true);
+        UpdateSmtc();
+        TrackChanged?.Invoke();
+        if (previous != null && previous != track) PushHistory(previous); else HistoryChanged?.Invoke();
+    }
+
+    public async Task RateAsync(Track track, bool positive)
+    {
+        try
+        {
+            await client.AddFeedbackAsync(track, positive);
+            track.Liked = positive;
+            if (!positive) Status?.Invoke("Thumbs down saved.");
+            TrackChanged?.Invoke();
+            HistoryChanged?.Invoke();
+        }
+        catch (Exception ex) { Status?.Invoke(PandoraClient.Describe(ex)); }
+    }
+
+    void PushHistory(Track? track)
+    {
+        if (track == null) return;
+        history.RemoveAll(h => h.TrackToken == track.TrackToken);
+        history.Insert(0, track);
+        if (history.Count > 20) history.RemoveRange(20, history.Count - 20);
+        HistoryChanged?.Invoke();
+    }
+
+    /// <summary>Developer aid for layout snapshots.</summary>
+    public void SetPreviewHistory(IEnumerable<Track> tracks)
+    {
+        history.Clear();
+        history.AddRange(tracks);
+        HistoryChanged?.Invoke();
+    }
+
     public void Stop()
     {
         wantPlay = false;
         mp.Pause();
         mp.Source = null;
         queue.Clear();
+        history.Clear();
+        HistoryChanged?.Invoke();
         Current = null;
         Station = null;
         Stations = Array.Empty<Station>();
@@ -149,6 +210,7 @@ public sealed class PlayerService : IDisposable
     {
         if (busy || Station == null) return;
         busy = true;
+        var previous = currentFailed ? null : Current;
         try
         {
             // Pandora's audio links expire, so don't play from an old queue
@@ -164,8 +226,10 @@ public sealed class PlayerService : IDisposable
                 return;
             }
             Current = queue.Dequeue();
+            replaying = null;
             streamIndex = 0;
             Load(play);
+            PushHistory(previous);
             UpdateSmtc();
             TrackChanged?.Invoke();
         }
@@ -195,6 +259,14 @@ public sealed class PlayerService : IDisposable
         {
             streamIndex++;
             Load(wantPlay);
+            return;
+        }
+        if (Current != null && Current == replaying)
+        {
+            replaying = null;
+            currentFailed = true; // keep the dead link out of the history
+            _ = AdvanceAsync(true);
+            Status?.Invoke("That song's Pandora link has expired, so it can't be replayed.");
             return;
         }
         queue.Clear();

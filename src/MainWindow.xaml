@@ -16,6 +16,7 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <Style x:Key="IconButton" TargetType="Button">
             <Setter Property="Foreground" Value="White" />
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
@@ -80,8 +81,13 @@
     </Window.Resources>
 
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
         <!-- Player -->
-        <Grid x:Name="PlayerView" Margin="12">
+        <Grid x:Name="PlayerView" Margin="12" Height="100">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="100" />
                 <ColumnDefinition Width="12" />
@@ -140,14 +146,18 @@
                 </Grid>
 
                 <Grid Grid.Row="4" VerticalAlignment="Bottom">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,22,0">
-                        <Button x:Name="DislikeButton" Style="{StaticResource IconButton}" Content="&#xE8E0;"
+                    <Button x:Name="HistoryButton" Style="{StaticResource IconButton}" Content="&#xE81C;" Width="30"
+                            FontSize="14" HorizontalAlignment="Left" Click="OnHistoryClick" ToolTip="Recently played" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="DislikeButton" Style="{StaticResource IconButton}" Content="&#xE8E0;" Width="32"
                                 Click="OnDislikeClick" ToolTip="Thumbs down (skips the song)" />
+                        <Button x:Name="ReplayButton" Style="{StaticResource IconButton}" Content="&#xE72C;" Width="32"
+                                FontSize="14" Click="OnReplayClick" ToolTip="Start this song over" />
                         <Button x:Name="PlayPauseButton" Style="{StaticResource IconButton}" Content="&#xE768;"
-                                FontSize="20" Width="44" Click="OnPlayPauseClick" />
-                        <Button x:Name="NextButton" Style="{StaticResource IconButton}" Content="&#xE893;"
+                                FontSize="20" Width="40" Click="OnPlayPauseClick" />
+                        <Button x:Name="NextButton" Style="{StaticResource IconButton}" Content="&#xE893;" Width="32"
                                 Click="OnNextClick" ToolTip="Next song" />
-                        <Button x:Name="LikeButton" Style="{StaticResource IconButton}" Content="&#xE8E1;"
+                        <Button x:Name="LikeButton" Style="{StaticResource IconButton}" Content="&#xE8E1;" Width="32"
                                 Click="OnLikeClick" ToolTip="Thumbs up" />
                     </StackPanel>
                     <Button x:Name="MoreButton" Style="{StaticResource IconButton}" Content="&#xE712;" Width="30"
@@ -156,8 +166,63 @@
             </Grid>
         </Grid>
 
+        <!-- Recently played -->
+        <Border x:Name="HistoryPanel" Grid.Row="1" Height="236" Visibility="Collapsed"
+                BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="28" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="RECENTLY PLAYED" FontSize="10.5" FontWeight="SemiBold" Foreground="#8CFFFFFF"
+                           Margin="14,0,0,0" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" x:Name="HistoryEmpty" Text="Songs you've heard will show up here."
+                           FontSize="12" Foreground="#80FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <ListBox x:Name="HistoryList" Grid.Row="1" Background="Transparent" BorderThickness="0" Margin="6,0,6,6"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         PreviewMouseLeftButtonUp="OnHistoryLeftClick" PreviewMouseRightButtonUp="OnHistoryRightClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="8,2" />
+                            <Setter Property="Margin" Value="0,1" />
+                            <Setter Property="MinHeight" Value="0" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Height="38" ToolTip="Click to play again. Right-click for more.">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="32" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="32" Height="32" CornerRadius="4" Background="#26FFFFFF">
+                                    <Border CornerRadius="4">
+                                        <Border.Background>
+                                            <ImageBrush ImageSource="{Binding ArtUrl, TargetNullValue={x:Null}}" Stretch="UniformToFill" />
+                                        </Border.Background>
+                                    </Border>
+                                </Border>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="White" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding Artist}" FontSize="11" Foreground="#99FFFFFF"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="3" Text="&#xE8E1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="12" Foreground="#6CB4FF" VerticalAlignment="Center" Margin="8,0,4,0"
+                                           Visibility="{Binding Liked, Converter={StaticResource BoolToVis}}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Border>
+
         <!-- Sign in -->
-        <StackPanel x:Name="LoginView" Margin="18,12,18,14" Visibility="Collapsed">
+        <StackPanel x:Name="LoginView" Grid.RowSpan="2" Margin="18,12,18,14" Visibility="Collapsed">
             <Grid>
                 <TextBlock Text="Sign in to Pandora" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <Button Style="{StaticResource SmallIconButton}" Content="&#xE8BB;" HorizontalAlignment="Right"

@@ -32,6 +32,8 @@ public sealed class Track
     public required string StationToken { get; init; }
     public required IReadOnlyList<AudioStream> Streams { get; init; }
     public bool Liked { get; set; }
+    public string? DetailUrl { get; init; }
+    public DateTime FetchedAt { get; init; } = DateTime.UtcNow;
 }
 
 /// <summary>
@@ -173,6 +175,7 @@ public sealed class PandoraClient
                 TrackToken = trackToken,
                 StationToken = stationId != null && stationTokens.TryGetValue(stationId, out var tok) ? tok : station.Token,
                 Streams = streams,
+                DetailUrl = Str(item, "songDetailUrl"),
                 Liked = item.TryGetProperty("songRating", out var rating) && rating.ValueKind == JsonValueKind.Number && rating.GetInt32() == 1,
             });
         }

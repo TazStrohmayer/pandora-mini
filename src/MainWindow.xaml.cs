@@ -14,7 +14,7 @@ namespace PandoraMini;
 
 public partial class MainWindow : Window
 {
-    const double PlayerHeight = 124, LoginHeight = 242;
+    const double PlayerHeight = 124, LoginHeight = 242, HistoryHeight = 236;
     static readonly Brush LikedBrush = new SolidColorBrush(Color.FromRgb(0x6C, 0xB4, 0xFF));
 
     readonly PandoraClient client = new();
@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     readonly AppSettings settings;
     readonly TrayIcon tray;
     readonly DispatcherTimer tick, statusTimer, retryTimer;
-    bool quitting;
+    bool quitting, historyOpen, historyAbove;
     string? statusText;
 
     public MainWindow()
@@ -34,6 +34,7 @@ public partial class MainWindow : Window
         player.TrackChanged += ShowTrack;
         player.StateChanged += ShowState;
         player.Status += m => ShowStatus(m);
+        player.HistoryChanged += RefreshHistory;
         player.Volume = settings.Volume;
 
         Topmost = settings.Topmost;
@@ -123,6 +124,7 @@ public partial class MainWindow : Window
 
     void ShowLogin(string? error)
     {
+        ToggleHistory(false);
         PlayerView.Visibility = Visibility.Collapsed;
         LoginView.Visibility = Visibility.Visible;
         SetHeight(LoginHeight);
@@ -200,7 +202,7 @@ public partial class MainWindow : Window
         PlayPauseButton.Content = player.WantsToPlay ? "" : "";
         PlayPauseButton.ToolTip = player.WantsToPlay ? "Pause" : "Play";
         var hasTrack = player.Current != null;
-        LikeButton.IsEnabled = DislikeButton.IsEnabled = hasTrack;
+        LikeButton.IsEnabled = DislikeButton.IsEnabled = ReplayButton.IsEnabled = hasTrack;
         NextButton.IsEnabled = PlayPauseButton.IsEnabled = player.Station != null;
         tray.SetPlaying(player.WantsToPlay);
     }
@@ -254,7 +256,25 @@ public partial class MainWindow : Window
         RemainingText.Text = "-3:13";
         ProgressFill.Width = ProgressTrack.ActualWidth * 0.13;
         PlayPauseButton.Content = "";
-        PlayPauseButton.IsEnabled = NextButton.IsEnabled = LikeButton.IsEnabled = DislikeButton.IsEnabled = true;
+        PlayPauseButton.IsEnabled = NextButton.IsEnabled = LikeButton.IsEnabled = DislikeButton.IsEnabled = ReplayButton.IsEnabled = true;
+        if (Environment.GetCommandLineArgs().Contains("--history"))
+        {
+            Track Fake(string title, string artist, bool liked = false) => new()
+            {
+                Title = title, Artist = artist, Album = "", TrackToken = title, StationToken = "",
+                Streams = Array.Empty<AudioStream>(), Liked = liked,
+            };
+            player.SetPreviewHistory(new[]
+            {
+                Fake("Welcome to the Black Parade", "My Chemical Romance", true),
+                Fake("On the Nature of Daylight", "Max Richter"),
+                Fake("Midnight City", "M83", true),
+                Fake("Intro", "The xx"),
+                Fake("Teardrop", "Massive Attack"),
+                Fake("Weightless", "Marconi Union"),
+            });
+            ToggleHistory(true);
+        }
         tick.Stop();
         var args = Environment.GetCommandLineArgs();
         var i = Array.IndexOf(args, "--snapshot");
@@ -290,6 +310,7 @@ public partial class MainWindow : Window
     // ---------- buttons ----------
 
     void OnPlayPauseClick(object sender, RoutedEventArgs e) { player.TogglePlay(); ShowState(); }
+    void OnReplayClick(object sender, RoutedEventArgs e) { player.Restart(); ShowState(); }
     async void OnNextClick(object sender, RoutedEventArgs e) => await player.SkipAsync();
     async void OnLikeClick(object sender, RoutedEventArgs e) => await player.LikeAsync();
     async void OnDislikeClick(object sender, RoutedEventArgs e) => await player.DislikeAsync();
@@ -443,9 +464,81 @@ public partial class MainWindow : Window
 
     void SavePosition()
     {
+        // remember where the small player itself sits
         settings.Left = Left;
-        settings.Top = Top + Height - PlayerHeight; // remember where the small player sits
+        settings.Top = LoginView.Visibility == Visibility.Visible ? Top + Height - PlayerHeight
+            : historyOpen && historyAbove ? Top + HistoryHeight
+            : Top;
         settings.Save();
+    }
+
+    // ---------- recently played ----------
+
+    void OnHistoryClick(object sender, RoutedEventArgs e) => ToggleHistory();
+
+    /// <summary>Opens the list below the player, or above it when there's no room below.</summary>
+    void ToggleHistory(bool? open = null)
+    {
+        var want = open ?? !historyOpen;
+        if (want == historyOpen) return;
+        if (want)
+        {
+            RefreshHistory();
+            historyAbove = Top + PlayerHeight + HistoryHeight > SystemParameters.WorkArea.Bottom;
+            Grid.SetRow(PlayerView, historyAbove ? 1 : 0);
+            Grid.SetRow(HistoryPanel, historyAbove ? 0 : 1);
+            HistoryPanel.BorderThickness = historyAbove ? new Thickness(0, 0, 0, 1) : new Thickness(0, 1, 0, 0);
+            HistoryPanel.Visibility = Visibility.Visible;
+            if (historyAbove) Top -= HistoryHeight;
+            Height = PlayerHeight + HistoryHeight;
+        }
+        else
+        {
+            HistoryPanel.Visibility = Visibility.Collapsed;
+            if (historyAbove) Top += HistoryHeight;
+            Height = PlayerHeight;
+            Grid.SetRow(PlayerView, 0);
+            Grid.SetRow(HistoryPanel, 1);
+        }
+        historyOpen = want;
+        HistoryButton.Foreground = want ? LikedBrush : Brushes.White;
+    }
+
+    void RefreshHistory()
+    {
+        HistoryList.ItemsSource = null;
+        HistoryList.ItemsSource = player.History.ToList();
+        HistoryEmpty.Visibility = player.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    Track? HistoryTrackAt(object source) =>
+        (ItemsControl.ContainerFromElement(HistoryList, source as DependencyObject) as ListBoxItem)?.DataContext as Track;
+
+    void OnHistoryLeftClick(object sender, MouseButtonEventArgs e)
+    {
+        if (HistoryTrackAt(e.OriginalSource) is not { } t) return;
+        if (t.Streams.Count > 0) player.PlayAgain(t);
+        e.Handled = true;
+    }
+
+    void OnHistoryRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (HistoryTrackAt(e.OriginalSource) is not { } t) return;
+        e.Handled = true;
+        var menu = new ContextMenu { FontFamily = FontFamily, FontSize = 13 };
+        menu.Items.Add(Item("Play again", () => player.PlayAgain(t), t.Streams.Count > 0));
+        menu.Items.Add(Item(t.Liked ? "Thumbs up (already liked)" : "Thumbs up", async () => await player.RateAsync(t, true), !t.Liked));
+        menu.Items.Add(Item("Thumbs down", async () => await player.RateAsync(t, false)));
+        if (!string.IsNullOrEmpty(t.DetailUrl))
+        {
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Open on Pandora", () =>
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(t.DetailUrl!) { UseShellExecute = true }); }
+                catch (Exception ex) { Log.Write("Open link failed: " + ex.Message); }
+            }));
+        }
+        menu.IsOpen = true;
     }
 
     void ToggleVisible()
