@@ -6,7 +6,7 @@ It's about the size of Apple Music's mini-player and stays signed in.
 ![layout](docs/player.png)
 
 ## Features
-- 380×112 window with a Windows 11 acrylic (frosted glass) background, rounded corners, dark mode
+- 380×124 window with a Windows 11 acrylic (frosted glass) background, rounded corners, dark mode
 - Station name, album art, title, artist and album, progress bar, 👎 / ↻ replay / ⏯ / ⏭ / 👍
 - 🕘 Recently played (last 20 songs): click one to play it again, right-click to rate it or open it on Pandora.
   Replays reuse the song's Pandora link, which expires after a while, so older songs may not replay
